@@ -4,14 +4,15 @@ The Stream is the referee: it delivers every vault event to the game, which stop
 
 | Setting | Value |
 | --- | --- |
-| Name | `coldcall-vault-events` |
+| Name | `coldcall-vault-events-v2` (QuickNode free trial, started Dec 27, 2026; the old `coldcall-vault-events` was terminated Dec 1 when the account had no plan) |
 | Network | Arc Testnet |
-| Dataset | Block with Receipts (batches of 5 blocks; Arc requires batching) |
-| Start block | 72648393 (the vaults' deploy block, so the leaderboard history is backfilled) |
+| Dataset | Block with Receipts, batching on at 1 block per message (the free trial's maximum; the old stream used 5), elastic batch on |
+| Start block | 72806891 (when the Floor 3 no-delay vault went live; the old stream's filter still had the retired Floor 3 vault, so Floor 3 events since then are replayed). For a full backfill use 72648393, the vaults' deploy block; the webhook skips events it already has |
 | End | continuous until paused |
 | Filter | JavaScript, below: keeps logs from our 4 vaults whose topic0 is one of the 12 game events, trimmed to `StreamLog` (`shared/interfaces.ts`) |
 | Destination | Webhook `POST https://coldcall-olive.vercel.app/api/stream`, header `x-coldcall-stream-token` (value = `STREAM_WEBHOOK_TOKEN`, never committed) |
 | Reorg / latest-block delay | off (the webhook is idempotent on tx hash + log index) |
+| Delivery | 30 s timeout, retry every 10 s, pause (not terminate) after 10 retries. The old stream gave up after 3 retries 1 s apart |
 
 Tested in QuickNode's filter editor on block 72650372 (the first Floor 1 heist): it returned only the Floor 1 vault's `TransferProposed` log out of 12 logs in the block.
 
@@ -69,3 +70,9 @@ function main(stream) {
   return logs.length ? { logs } : null;
 }
 ```
+
+## Keeping it running
+
+- The QuickNode account needs an active plan. The free trial (10M API credits) ends about Jan 27, 2027; without a plan the stream stops.
+- When a vault address changes, update the `VAULTS` list in the Stream's filter as well as `deployments/arc-testnet.json`.
+- Duplicating a stream does not copy its webhook destination: re-enter the URL and the `x-coldcall-stream-token` header, then use Check Connection before creating it.
